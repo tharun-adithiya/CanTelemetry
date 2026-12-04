@@ -7,12 +7,6 @@
 #include<atomic>
 #include<thread>
 #include "raylib.h"
-/*struct  VehicleTelemetry
-{
-    SteeringPedalData spData;
-    PowertrainData ptData;
-    std::mutex mtx;  //Mutex is required to prevent data race. It prevents conditions where the worker thread writes into spData or PtData at the same instance main thread tries to read from it.
-};*/
 
 static VehicleTelemetry g_telemetry(400,800);
 static std::atomic<bool> g_running=true; //It is atomic in-order to prevent 02 compiler optimizations.
@@ -29,12 +23,15 @@ void CanListenerWorker()
     struct can_frame frame; 
     while(g_running)
     {
-        if(can.readFrame(frame))
+        if(can.readFrame(frame)){
+            g_telemetry.updateTelemetryData(frame);  //Lock free implementation using double buffering
+        }
+        /*if(can.readFrame(frame))
         {
             std::lock_guard<std::mutex> lock(g_telemetry.mtx);  //Locks the telemetry data. It prevents writing data at the same time read occurs.
             FrameDecoder::decodePowertrain(frame,g_telemetry.getPowertrainDataReference());
             FrameDecoder::decodeSteeringPedal(frame,g_telemetry.getSteeringPedalDataReference());
-        }
+        }*/
     }
 }
 
@@ -49,14 +46,6 @@ int main()
 
     while(!WindowShouldClose())
     {
-        //Get latest telemetry data
-        /*PowertrainData pt;
-        SteeringPedalData sp;
-        {
-            std::lock_guard<std::mutex> lock(g_telemetry.mtx);
-            pt=g_telemetry.getPowertrainDataReference();
-            sp=g_telemetry.getSteeringPedalDataReference();
-        }*/
          
         //Rendering frame
         BeginDrawing();

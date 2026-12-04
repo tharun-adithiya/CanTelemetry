@@ -1,22 +1,37 @@
 #include "VehicleTelemetry.hpp"
 #include "raylib.h"
 #include "cmath"
+
+void VehicleTelemetry::updateTelemetryData(const struct can_frame& frame)
+{
+    int writeIdx=1-activeIdx.load(std::memory_order_relaxed);  //Using relaxed memory ordering because the worker thread is the single producer to the activeIdx
+    stateBuffer[writeIdx]=stateBuffer[activeIdx.load(std::memory_order_relaxed)];
+
+    FrameDecoder::decodePowertrain(frame,stateBuffer[writeIdx].pt);
+    FrameDecoder::decodeSteeringPedal(frame,stateBuffer[writeIdx].sp);
+
+    activeIdx.store(writeIdx,std::memory_order_release); //Atomically publish the state to the render thread
+
+}
+
 void VehicleTelemetry::render()
 {
+    const State& current=stateBuffer[activeIdx.load(std::memory_order_acquire)];
+
     ClearBackground(Color{18,20,24,255}); //sets background color
 
     DrawRectangle(0,0,screenHeight,40,Color{28,32,38,255}); //Top bar to display status
     DrawText("VEHICLE BUS: ACTIVE [vcan0]",20,12,16,GREEN);
     //Gear Indicator
-    char gearStr[2]={sp.gear,'\0'}; 
+    char gearStr[2]={current.sp.gear,'\0'}; 
     //DrawRectangle(screenHeight/2-50,6,50,28,Color{45, 52, 63, 255});
-    DrawText(gearStr,screenWidth/2-6,10,20,(sp.gear=='P'?RED: (sp.gear=='D'?GREEN: SKYBLUE)));
+    DrawText(gearStr,screenWidth/2-6,10,20,(current.sp.gear=='P'?RED: (current.sp.gear=='D'?GREEN: SKYBLUE)));
     // Warning Lamps
-    if (pt.check_engine) {
+    if (current.pt.check_engine) {
         //DrawRectangle(screenWidth - 220, 8, 90, 24, Color{180, 40, 40, 255});
         DrawText("CHECK ENG", screenWidth - 212, 14, 12, WHITE);
     }
-    if (pt.abs_active) {
+    if (current.pt.abs_active) {
         DrawRectangle(screenWidth - 110, 8, 90, 24, Color{220, 140, 20, 255});
         DrawText("ABS ACTIVE", screenWidth - 105, 14, 12, BLACK);
     }
@@ -29,7 +44,7 @@ void VehicleTelemetry::render()
     DrawCircleSector(tachCenter, tachRadius, 337.5f, 405.0f, 16, Color{150, 30, 30, 180});
     
     // RPM Needle Calculation (0 to 8000 RPM mapped from 135 deg to 405 deg)
-    float rpmRatio = fminf(fmaxf((float)pt.rpm / 8000.0f, 0.0f), 1.0f);
+    float rpmRatio = fminf(fmaxf((float)current.pt.rpm / 8000.0f, 0.0f), 1.0f);
     float tachAngle = (135.0f + rpmRatio * 270.0f) * (PI / 180.0f);
     Vector2 tachNeedle = {
         tachCenter.x + cosf(tachAngle) * (tachRadius - 15),
@@ -37,7 +52,7 @@ void VehicleTelemetry::render()
     };
     DrawLineEx(tachCenter, tachNeedle, 4.0f, RED);
     DrawCircle(tachCenter.x, tachCenter.y, 8, WHITE);
-    DrawText(TextFormat("%d RPM", pt.rpm), tachCenter.x - 45, tachCenter.y + 50, 18, RAYWHITE);
+    DrawText(TextFormat("%d RPM", current.pt.rpm), tachCenter.x - 45, tachCenter.y + 50, 18, RAYWHITE);
     // Right Gauge. Speedometer
     Vector2 speedCenter = { 560, 260 };
     float speedRadius = 140.0f;
@@ -45,7 +60,7 @@ void VehicleTelemetry::render()
     DrawCircleSector(speedCenter, speedRadius, 135.0f, 405.0f, 36, Color{30, 35, 45, 255});
     
     // Speed Needle Calculation (0 to 220 km/h mapped from 135 deg to 405 deg)
-    float speedRatio = fminf(fmaxf((float)pt.speed_kmh / 220.0f, 0.0f), 1.0f);
+    float speedRatio = fminf(fmaxf((float)current.pt.speed_kmh / 220.0f, 0.0f), 1.0f);
     float speedAngle = (135.0f + speedRatio * 270.0f) * (PI / 180.0f);
     Vector2 speedNeedle = {
         speedCenter.x + cosf(speedAngle) * (speedRadius - 15),
@@ -53,19 +68,19 @@ void VehicleTelemetry::render()
     };
     DrawLineEx(speedCenter, speedNeedle, 4.0f, SKYBLUE);
     DrawCircle(speedCenter.x, speedCenter.y, 8, WHITE);
-    DrawText(TextFormat("%d", pt.speed_kmh), speedCenter.x - 15, speedCenter.y + 50, 36, RAYWHITE);
+    DrawText(TextFormat("%d", current.pt.speed_kmh), speedCenter.x - 15, speedCenter.y + 50, 36, RAYWHITE);
     DrawText("KM/H", speedCenter.x - 20, speedCenter.y + 25, 14, GRAY);
     // Bottom Telemetry bar
     // Coolant Temp
-    DrawText(TextFormat("COOLANT: %d°C", pt.coolant_temp_c), 50, 435, 16, (pt.coolant_temp_c > 105 ? RED : LIGHTGRAY));
+    DrawText(TextFormat("COOLANT: %d°C", current.pt.coolant_temp_c), 50, 435, 16, (current.pt.coolant_temp_c > 105 ? RED : LIGHTGRAY));
     // Pedals (Horizontal Fuel/Throttle bars)
     DrawText("THROTTLE", 300, 425, 12, GRAY);
     DrawRectangle(370, 425, 100, 12, DARKGRAY);
-    DrawRectangle(370, 425, sp.throttle_percent, 12, GREEN);
+    DrawRectangle(370, 425, current.sp.throttle_percent, 12, GREEN);
     DrawText("BRAKE", 300, 445, 12, GRAY);
     DrawRectangle(370, 445, 100, 12, DARKGRAY);
-    DrawRectangle(370, 445, sp.brake_percent, 12, RED);
+    DrawRectangle(370, 445, current.sp.brake_percent, 12, RED);
     // Steering Angle
-    DrawText(TextFormat("STEERING: %.1f°", sp.steering_angle_deg), 540, 435, 16, LIGHTGRAY);
+    DrawText(TextFormat("STEERING: %.1f°", current.sp.steering_angle_deg), 540, 435, 16, LIGHTGRAY);
 
 }
