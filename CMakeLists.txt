@@ -17,13 +17,41 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(raylib)
-
+set(CMAKE_CXX_FLAGS_RELEASE "-O3 -g")
 #Executable Target
-add_executable(can_receiver
+add_executable(can_receiver_lock_free
 
     src/main.cpp
     src/VehicleTelemetry.cpp
     src/CanSocket.cpp
     src/FrameDecoder.cpp
 )
-target_link_libraries(can_receiver PRIVATE raylib m pthread dl)
+target_compile_definitions(can_receiver_lock_free PRIVATE USE_LOCK_FREE)
+target_link_libraries(can_receiver_lock_free PRIVATE raylib m pthread dl)
+
+add_executable(can_receiver_mutex
+    src/main.cpp
+    src/VehicleTelemetry.cpp
+    src/CanSocket.cpp
+    src/FrameDecoder.cpp
+)
+target_link_libraries(can_receiver_mutex PRIVATE raylib m pthread dl)
+
+#Headless Lock-free benchmark
+add_executable(bench_lock_free 
+
+src/Bench_Sync.cpp 
+src/VehicleTelemetry.cpp 
+src/FrameDecoder.cpp
+)
+target_compile_definitions(bench_lock_free PRIVATE USE_LOCK_FREE)
+target_link_libraries(bench_lock_free PRIVATE raylib pthread)
+
+# Headless Mutex Benchmark
+add_executable(bench_mutex 
+
+src/Bench_Sync.cpp 
+src/VehicleTelemetry.cpp 
+src/FrameDecoder.cpp)
+
+target_link_libraries(bench_mutex PRIVATE raylib pthread)

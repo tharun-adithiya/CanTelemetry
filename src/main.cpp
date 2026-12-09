@@ -40,7 +40,7 @@ int main()
     const int screenWidth=800;
     const int screenHeight=400;
     InitWindow(screenWidth,screenHeight,"Vehicle Digital Instrumental Cluster [vcan0]");
-    SetTargetFPS(60);
+    //SetTargetFPS(60);
 
     std::thread listener_thread(CanListenerWorker);
 
