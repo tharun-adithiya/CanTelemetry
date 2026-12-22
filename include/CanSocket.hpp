@@ -23,7 +23,7 @@ class CanSocket
         bool open(const std::string& interface_name);
         void close();
         bool readFrame(struct can_frame& frame);
-
+        bool writeFrame(const struct can_frame& frame);
         private:
             int socket_fd_{-1};
 };

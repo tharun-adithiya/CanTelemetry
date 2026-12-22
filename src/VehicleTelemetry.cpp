@@ -48,7 +48,7 @@ void VehicleTelemetry::render()
 
     ClearBackground(Color{18,20,24,255}); //sets background color
 
-    DrawRectangle(0,0,screenHeight,40,Color{28,32,38,255}); //Top bar to display status
+    DrawRectangle(0,0,screenWidth,40,Color{28,32,38,255}); //Top bar to display status
     DrawText("VEHICLE BUS: ACTIVE [vcan0]",20,12,16,GREEN);
     //Gear Indicator
     char gearStr[2]={renderSp.gear,'\0'}; 

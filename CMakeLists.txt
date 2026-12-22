@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(CanTelemetry CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 #Enforces clean, strict systems code
 add_compile_options(-Wall -Wextra -Wpedantic -O2 -pthread)
 #Includes directory for header files
@@ -19,8 +20,11 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(raylib)
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -g")
 #Executable Target
+add_executable(engine_sim 
+    src/engine_sim.cpp 
+    src/CanSocket.cpp
+)
 add_executable(can_receiver_lock_free
-
     src/main.cpp
     src/VehicleTelemetry.cpp
     src/CanSocket.cpp

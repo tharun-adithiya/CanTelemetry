@@ -86,3 +86,14 @@ bool CanSocket::readFrame(struct can_frame& frame)
     return nbytes==sizeof(struct can_frame); //If the number of bytes read is equal to the size of a CAN frame, return true. Otherwise, return false    
 }
 
+bool CanSocket::writeFrame(const struct can_frame& frame)
+{
+    if(socket_fd_<0) return false; 
+    ssize_t nbytes=::write(socket_fd_,&frame,sizeof(struct can_frame)); //Writes the provided can frame in the specified socket
+    if(nbytes<0)
+    {
+        std::cerr<<"[Error]Write failed: "<<strerror(errno)<<"\n";
+        return false;
+    }
+    return nbytes==sizeof(struct can_frame);
+}

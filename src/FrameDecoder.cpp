@@ -13,7 +13,7 @@ bool FrameDecoder::decodePowertrain(const struct can_frame& frame, PowertrainDat
     uint8_t flags = frame.data[4];  //The 8 bits representing the flags
     out.check_engine=(flags & 0x01)!=0; //bit 0
     out.transmission_fault=(flags & 0x02)!=0; //bit 1
-    out.abs_active= (flags & 0x03)!=0; //bit 2
+    out.abs_active= (flags & 0x04)!=0; //bit 2
 
     return true;
 }
