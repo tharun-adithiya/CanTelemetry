@@ -2,9 +2,22 @@
 #include "raylib.h"
 #include "cmath"
 
+#ifdef USE_LOCK_FREE
+const VehicleTelemetry::State& VehicleTelemetry::acqLatestState()
+{
+    //only enter if new frames have arrive.Dirty bit helps in checking if new read index exist
+    if(sharedState.load(std::memory_order_relaxed)&DIRTY_BIT)
+    {
+        uint8_t prev=sharedState.exchange(static_cast<uint8_t>(readIdx),std::memory_order_acq_rel); //using exchange  so that prev get's sharedState's value and sharedState gets updated with new readIdx
+        readIdx=prev & INDEX_MASK; // masks any value to the range 0-2
+    }
+    return stateBuffer[readIdx];
+}
+#endif
+
 std::pair<PowertrainData, SteeringPedalData> VehicleTelemetry::consumeSnapshot() {
 #ifdef USE_LOCK_FREE
-    const State& current = stateBuffer[activeIdx.load(std::memory_order_acquire)];
+    const State& current = acqLatestState();
     return {current.pt, current.sp};
 #else
     std::lock_guard<std::mutex> lock(mtx);
@@ -15,13 +28,13 @@ std::pair<PowertrainData, SteeringPedalData> VehicleTelemetry::consumeSnapshot()
 void VehicleTelemetry::updateTelemetryData(const struct can_frame& frame)
 {
     #ifdef USE_LOCK_FREE
-    int writeIdx=1-activeIdx.load(std::memory_order_relaxed);  //Using relaxed memory ordering because the worker thread is the single producer to the activeIdx
-    stateBuffer[writeIdx]=stateBuffer[activeIdx.load(std::memory_order_relaxed)];
-
-    FrameDecoder::decodePowertrain(frame,stateBuffer[writeIdx].pt);
-    FrameDecoder::decodeSteeringPedal(frame,stateBuffer[writeIdx].sp);
-
-    activeIdx.store(writeIdx,std::memory_order_release); //Atomically publish the state to the render thread
+    //Decode into producer's private shadow copy so partial CAN frames stay intact
+    FrameDecoder::decodePowertrain(frame,producerState.pt);
+    FrameDecoder::decodeSteeringPedal(frame,producerState.sp);
+    //copy the full snapshot of the state in the exclusively owned write buffer
+    stateBuffer[writeIdx]=producerState;
+    uint8_t prev=sharedState.exchange(static_cast<uint8_t>(writeIdx | DIRTY_BIT),std::memory_order_acq_rel);
+    writeIdx=prev&INDEX_MASK;
     #else
     std::lock_guard<std::mutex> lock(mtx);
     FrameDecoder::decodePowertrain(frame,pt);
@@ -33,7 +46,7 @@ void VehicleTelemetry::render()
 {
 
     #ifdef USE_LOCK_FREE
-    const State& current=stateBuffer[activeIdx.load(std::memory_order_acquire)];
+    const State& current=acqLatestState();
     const PowertrainData& renderPt= current.pt;
     const SteeringPedalData& renderSp= current.sp;
     #else

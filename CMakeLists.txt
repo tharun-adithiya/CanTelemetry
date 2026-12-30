@@ -48,6 +48,7 @@ src/Bench_Sync.cpp
 src/VehicleTelemetry.cpp 
 src/FrameDecoder.cpp
 )
+set_target_properties(bench_lock_free PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bench_build")
 target_compile_definitions(bench_lock_free PRIVATE USE_LOCK_FREE)
 target_link_libraries(bench_lock_free PRIVATE raylib pthread)
 
@@ -57,5 +58,5 @@ add_executable(bench_mutex
 src/Bench_Sync.cpp 
 src/VehicleTelemetry.cpp 
 src/FrameDecoder.cpp)
-
+set_target_properties(bench_mutex PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bench_build")
 target_link_libraries(bench_mutex PRIVATE raylib pthread)
